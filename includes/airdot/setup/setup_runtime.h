@@ -10,6 +10,7 @@
 #include "esphome/components/mqtt/mqtt_client.h"
 #include "esphome/components/network/ip_address.h"
 #include "esphome/components/wifi/wifi_component.h"
+#include "esphome/core/application.h"
 #include "esphome/core/entity_base.h"
 #include "esphome/core/hal.h"
 
@@ -586,7 +587,14 @@ template<typename MqttClient> inline void apply_mqtt_settings(MqttClient *mqtt_c
   mqtt_client->set_username(username);
   mqtt_client->set_password(password);
   mqtt_client->set_clean_session(true);
-  mqtt_client->set_topic_prefix(topic_prefix, AIRDOT_DEFAULT_MQTT_TOPIC_PREFIX);
+  // ESPHome 2026.11 dropped the two-argument set_topic_prefix(); keep its behaviour: the default
+  // prefix becomes the MAC-suffixed device name so each AirDot gets its own topics.
+  if (esphome::App.is_name_add_mac_suffix_enabled() && topic_prefix == AIRDOT_DEFAULT_MQTT_TOPIC_PREFIX) {
+    char sanitized_name[ESPHOME_DEVICE_NAME_MAX_LEN + 1];
+    mqtt_client->set_topic_prefix(esphome::str_sanitize_to(sanitized_name, esphome::App.get_name().c_str()));
+  } else {
+    mqtt_client->set_topic_prefix(topic_prefix);
+  }
 #ifdef USE_MQTT
   const std::string availability_topic = topic_prefix + "/availability";
   mqtt_client->set_birth_message(esphome::mqtt::MQTTMessage{availability_topic, "online", 1, true});
